@@ -18,6 +18,7 @@ import json
 import os
 import sys
 import unittest
+from email import message_from_bytes
 from datetime import date
 from unittest import mock
 from typing import Optional
@@ -2258,7 +2259,7 @@ class TestNotificationServiceReportGeneration(unittest.TestCase):
 
         self.assertTrue(ok)
         mock_smtp_ssl.assert_called_once()
-        mock_smtp_ssl.return_value.send_message.assert_called_once()
+        mock_smtp_ssl.return_value.sendmail.assert_called_once()
 
     @mock.patch("src.notification.get_config")
     @mock.patch("smtplib.SMTP_SSL")
@@ -2277,7 +2278,8 @@ class TestNotificationServiceReportGeneration(unittest.TestCase):
         ok = service.send("[dsa-market-region]: # (cn)\n\n# 🎯 Market Review\n\nBody")
 
         self.assertTrue(ok)
-        msg = mock_smtp_ssl.return_value.send_message.call_args[0][0]
+        raw = mock_smtp_ssl.return_value.sendmail.call_args[0][2]
+        msg = message_from_bytes(raw)
         payloads = msg.get_payload()
         self.assertNotIn("[dsa-market-region]", payloads[0].get_payload(decode=True).decode("utf-8"))
         self.assertNotIn("[dsa-market-region]", payloads[1].get_payload(decode=True).decode("utf-8"))
@@ -2368,8 +2370,9 @@ class TestNotificationServiceReportGeneration(unittest.TestCase):
 
         self.assertTrue(ok)
         mock_smtp_ssl.assert_called_once()
-        server.send_message.assert_called_once()
-        msg = server.send_message.call_args[0][0]
+        server.sendmail.assert_called_once()
+        raw = server.sendmail.call_args[0][2]
+        msg = message_from_bytes(raw)
         self.assertIn("group@example.com", msg["To"])
 
     @mock.patch("src.notification.get_config")

@@ -24,6 +24,22 @@ from src.services.email_card_renderer import render_email_card_html
 logger = logging.getLogger(__name__)
 
 
+def _clean_email_text(value):
+    """Normalize text copied from web pages for SMTP use.
+
+    App passwords and addresses pasted from a browser often carry
+    non-breaking spaces (U+00A0) instead of plain spaces. SMTP commands
+    and message headers are ASCII-only, so a stray U+00A0 anywhere in the
+    sender, receivers, display name or password fails the send with
+    ``'ascii' codec can't encode character '\\xa0'``. Replace it with a
+    plain space and strip surrounding whitespace. Interior regular spaces
+    are preserved (e.g. a space-separated app password still works).
+    """
+    if value is None:
+        return value
+    return str(value).replace('\xa0', ' ').strip()
+
+
 # SMTP 服务器配置（自动识别）
 SMTP_CONFIGS = {
     # QQ邮箱
@@ -59,10 +75,13 @@ class EmailSender:
             config: 配置对象
         """
         self._email_config = {
-            'sender': config.email_sender,
-            'sender_name': getattr(config, 'email_sender_name', 'daily_stock_analysis股票分析助手'),
-            'password': config.email_password,
-            'receivers': config.email_receivers or ([config.email_sender] if config.email_sender else []),
+            'sender': _clean_email_text(config.email_sender),
+            'sender_name': _clean_email_text(
+                getattr(config, 'email_sender_name', 'daily_stock_analysis股票分析助手')),
+            'password': _clean_email_text(config.email_password),
+            'receivers': [_clean_email_text(r) for r in (
+                config.email_receivers or (
+                    [config.email_sender] if config.email_sender else []))],
         }
         self._stock_email_groups = getattr(config, 'stock_email_groups', None) or []
         
@@ -159,14 +178,16 @@ class EmailSender:
         
         sender = self._email_config['sender']
         password = self._email_config['password']
-        receivers = receivers or self._email_config['receivers']
+        receivers = [_clean_email_text(r) for r in (
+            receivers or self._email_config['receivers'])]
         server: Optional[smtplib.SMTP] = None
-        
+
         try:
             # 生成主题
             if subject is None:
                 date_str = datetime.now().strftime('%Y-%m-%d')
                 subject = f"📈 股票智能分析报告 - {date_str}"
+            subject = _clean_email_text(subject)
 
             sanitized_content = strip_hidden_markdown_metadata(content or "").strip()
             if not sanitized_content and viewmodel is not None:
@@ -219,8 +240,12 @@ class EmailSender:
                 server.starttls()
             
             server.login(sender, password)
-            server.send_message(msg)
-            
+            # Send pre-serialized bytes: send_message() re-checks the raw
+            # addresses as ASCII and re-serializes headers, which fails on
+            # any stray non-ASCII char; as_bytes() encodes headers (RFC 2047)
+            # and body per their declared charsets instead.
+            server.sendmail(sender, receivers, msg.as_bytes())
+
             logger.info(f"Email sent successfully to recipients: {receivers}")
             return True
             
@@ -244,11 +269,12 @@ class EmailSender:
             return False
         sender = self._email_config['sender']
         password = self._email_config['password']
-        receivers = receivers or self._email_config['receivers']
+        receivers = [_clean_email_text(r) for r in (
+            receivers or self._email_config['receivers'])]
         server: Optional[smtplib.SMTP] = None
         try:
             date_str = datetime.now().strftime('%Y-%m-%d')
-            subject = f"📈 股票智能分析报告 - {date_str}"
+            subject = _clean_email_text(f"📈 股票智能分析报告 - {date_str}")
             msg = MIMEMultipart('related')
             msg['Subject'] = Header(subject, 'utf-8')
             msg['From'] = self._format_sender_address(sender)
@@ -283,7 +309,9 @@ class EmailSender:
                 server = smtplib.SMTP(smtp_server, smtp_port, timeout=30)
                 server.starttls()
             server.login(sender, password)
-            server.send_message(msg)
+            # Pre-serialized bytes (see send_to_email): avoids the ASCII
+            # re-check send_message() applies to raw addresses/headers.
+            server.sendmail(sender, receivers, msg.as_bytes())
             logger.info("Email (inline image) sent successfully to recipients: %s", receivers)
             return True
         except Exception as e:
