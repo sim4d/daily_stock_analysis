@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import unittest
+from email import message_from_bytes
 from email.header import decode_header, make_header
 from email.utils import parseaddr
 from types import SimpleNamespace
@@ -1081,13 +1082,49 @@ class TestEmailSender(unittest.TestCase):
 
         self.assertTrue(result)
         server = mock_smtp_ssl.return_value
-        server.send_message.assert_called_once()
-        msg = server.send_message.call_args[0][0]
+        server.sendmail.assert_called_once()
+        raw = server.sendmail.call_args[0][2]
+        self.assertIsInstance(raw, bytes)
+        msg = message_from_bytes(raw)
         realname, addr = parseaddr(msg["From"])
         self.assertEqual(addr, "a@qq.com")
         self.assertEqual(
             str(make_header(decode_header(realname))),
             "daily_stock_analysis股票分析助手",
+        )
+        server.quit.assert_called_once()
+
+    @mock.patch("smtplib.SMTP_SSL")
+    def test_send_to_email_replaces_nbsp_in_credentials(self, mock_smtp_ssl):
+        # Regression: credentials pasted from a web page can carry U+00A0
+        # (non-breaking space); SMTP auth ascii-encodes the PLAIN initial
+        # response, so a stray U+00A0 failed the send with
+        # "'ascii' codec can't encode character '\\xa0'".
+        cfg = _config(
+            email_sender="a@qq.com",
+            email_password="abcd\u00a0efgh\u00a0ijkl\u00a0mnop",
+            email_receivers=["b@qq.com"],
+            email_sender_name="daily_stock_analysis\u00a0股票分析助手",
+        )
+        sender = EmailSender(cfg)
+
+        result = sender.send_to_email("body", subject="测试主题")
+
+        self.assertTrue(result)
+        server = mock_smtp_ssl.return_value
+        server.login.assert_called_once_with("a@qq.com", "abcd efgh ijkl mnop")
+        server.sendmail.assert_called_once()
+        from_addr, to_addrs, raw = server.sendmail.call_args[0]
+        self.assertEqual(from_addr, "a@qq.com")
+        self.assertEqual(to_addrs, ["b@qq.com"])
+        self.assertIsInstance(raw, bytes)
+        raw.decode("ascii")  # serialized message must be ASCII-safe
+        msg = message_from_bytes(raw)
+        realname, addr = parseaddr(msg["From"])
+        self.assertEqual(addr, "a@qq.com")
+        self.assertEqual(
+            str(make_header(decode_header(realname))),
+            "daily_stock_analysis 股票分析助手",
         )
         server.quit.assert_called_once()
 
@@ -1103,7 +1140,8 @@ class TestEmailSender(unittest.TestCase):
         result = sender.send_to_email("[dsa-market-region]: # (cn)\n\n# 🎯 Market Review\n\nBody")
 
         self.assertTrue(result)
-        msg = mock_smtp_ssl.return_value.send_message.call_args[0][0]
+        raw = mock_smtp_ssl.return_value.sendmail.call_args[0][2]
+        msg = message_from_bytes(raw)
         payloads = msg.get_payload()
         self.assertNotIn("[dsa-market-region]", payloads[0].get_payload(decode=True).decode("utf-8"))
         self.assertNotIn("[dsa-market-region]", payloads[1].get_payload(decode=True).decode("utf-8"))
@@ -1122,8 +1160,10 @@ class TestEmailSender(unittest.TestCase):
 
         self.assertTrue(result)
         server = mock_smtp_ssl.return_value
-        server.send_message.assert_called_once()
-        msg = server.send_message.call_args[0][0]
+        server.sendmail.assert_called_once()
+        raw = server.sendmail.call_args[0][2]
+        self.assertIsInstance(raw, bytes)
+        msg = message_from_bytes(raw)
         realname, addr = parseaddr(msg["From"])
         self.assertEqual(addr, "a@qq.com")
         self.assertEqual(

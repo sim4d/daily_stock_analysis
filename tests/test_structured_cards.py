@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import json
 import re
+from email import message_from_bytes
+from email.header import decode_header, make_header
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -362,8 +364,8 @@ def test_email_sender_uses_card_html_when_viewmodel_provided_and_falls_back_when
         def login(self, u, p):
             pass
 
-        def send_message(self, msg):
-            sent_messages.append(msg)
+        def sendmail(self, from_addr, to_addrs, raw):
+            sent_messages.append(message_from_bytes(raw))
 
         def quit(self):
             pass
@@ -378,8 +380,9 @@ def test_email_sender_uses_card_html_when_viewmodel_provided_and_falls_back_when
     assert "DAILY STOCK ANALYSIS" in card_html_part
     assert "2px solid #dc2626" in card_html_part
     assert "DAILY STOCK ANALYSIS" not in md_html_part
-    # Default subject backward-compatible
-    assert "股票智能分析报告" in str(sent_messages[0]["Subject"])
+    # Default subject backward-compatible (decoded: as_bytes() RFC 2047-encodes it)
+    subject = str(make_header(decode_header(sent_messages[0]["Subject"])))
+    assert "股票智能分析报告" in subject
 
 
 # ---------------------------------------------------------------------------
