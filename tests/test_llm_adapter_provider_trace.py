@@ -631,6 +631,52 @@ def test_thinking_extra_body_caps_minimax_reasoning_effort() -> None:
     assert merge_thinking_extra_body({"reasoning_effort": "medium"}, {"reasoning_effort": "low"}) is None
 
 
+def test_thinking_extra_body_caps_nemotron_lightning_reasoning_effort() -> None:
+    """Nemotron-3.5-Lightning is a reasoning model: without the cap its hidden
+    reasoning exhausted the completion budget in production (2026-12-24 daily
+    run: 5/6 market reviews and 5/6 stocks returned HTTP 200 with empty
+    content after ~2 minutes of generation each)."""
+    from src.agent.llm_adapter import (
+        apply_thinking_extra_body_to_model_list,
+        get_thinking_extra_body,
+    )
+
+    assert get_thinking_extra_body("nemotron-3.5-lightning:free") == {"reasoning_effort": "low"}
+    assert get_thinking_extra_body("Nemotron-3.5-Lightning:Free") == {"reasoning_effort": "low"}
+    # Only the free endpoint is capped: the paid model id and other Nemotron
+    # models are not.
+    assert get_thinking_extra_body("nemotron-3.5-lightning") is None
+    assert get_thinking_extra_body("nemotron-3.5-super:free") is None
+    assert get_thinking_extra_body("nemotron-3.5-lightning-pro:free") is None
+
+    # The OpenRouter deployment for the model used by the daily run gets the
+    # cap merged into extra_body, preserving existing provider routing.
+    original_model_list = [
+        {
+            "model_name": "daily-nemotron",
+            "litellm_params": {
+                "model": "openai/nvidia/nemotron-3.5-lightning:free",
+                "api_base": "https://openrouter.ai/api/v1",
+                "extra_body": {"provider": {"only": ["nvidia"]}},
+            },
+        },
+        {
+            "model_name": "explicit-override",
+            "litellm_params": {
+                "model": "openai/nvidia/nemotron-3.5-lightning:free",
+                "extra_body": {"reasoning_effort": "high"},
+            },
+        },
+    ]
+    prepared = apply_thinking_extra_body_to_model_list(original_model_list)
+    assert "reasoning_effort" not in original_model_list[0]["litellm_params"]["extra_body"]
+    assert prepared[0]["litellm_params"]["extra_body"] == {
+        "provider": {"only": ["nvidia"]},
+        "reasoning_effort": "low",
+    }
+    assert prepared[1]["litellm_params"]["extra_body"] == {"reasoning_effort": "high"}
+
+
 def test_convert_messages_mid_run_cross_model_fallback_preserves_neutral_tool_pairs_and_drops_orphans() -> None:
     """Mid-run failover from model_A to model_B keeps neutral assistant(tool_calls)+tool pairs and drops orphans."""
     adapter = LLMToolAdapter.__new__(LLMToolAdapter)
