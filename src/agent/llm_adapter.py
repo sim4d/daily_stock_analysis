@@ -116,6 +116,14 @@ _OPT_IN_THINKING_MODELS: Dict[str, dict] = {
 # the final answer inside ``max_tokens``.
 _REASONING_EFFORT_LOW_MODELS: Dict[str, dict] = {
     "minimax-m3.1-flash": {"reasoning_effort": "low"},
+    # nvidia/nemotron-3.5-lightning:free (OpenRouter) is a reasoning model whose
+    # hidden reasoning exhausted the default budgets in production: on
+    # 2026-12-24 the daily run returned empty content for 5/6 market reviews
+    # (max_tokens=2048) and 5/6 stocks (max_tokens=8192) after ~2 minutes of
+    # generation each, while one region (tw) succeeded. Keys cover both the
+    # :free endpoint used by this project and the paid model id.
+    "nemotron-3.5-lightning:free": {"reasoning_effort": "low"},
+    "nemotron-3.5-lightning": {"reasoning_effort": "low"},
 }
 
 # Custom model pricing for models not in LiteLLM's built-in price list.
@@ -362,9 +370,10 @@ def get_thinking_extra_body(model: str) -> Optional[dict]:
       Return None to avoid duplicate activation.
     - Opt-in models (_OPT_IN_THINKING_MODELS: deepseek-chat): Return the activation
       payload to explicitly enable thinking mode.
-    - Budget-capped reasoning models (_REASONING_EFFORT_LOW_MODELS: MiniMax-M3.1-Flash):
-      Return a low-effort payload so hidden reasoning cannot consume the whole
-      completion budget and leave an empty answer.
+    - Budget-capped reasoning models (_REASONING_EFFORT_LOW_MODELS:
+      MiniMax-M3.1-Flash, Nemotron-3.5-Lightning): Return a low-effort payload
+      so hidden reasoning cannot consume the whole completion budget and leave
+      an empty answer.
     - All other models: Return None (no thinking mode).
     """
     if _model_matches(model, _AUTO_THINKING_MODELS):
