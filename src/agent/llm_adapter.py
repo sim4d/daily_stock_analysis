@@ -120,10 +120,9 @@ _REASONING_EFFORT_LOW_MODELS: Dict[str, dict] = {
     # hidden reasoning exhausted the default budgets in production: on
     # 2026-12-24 the daily run returned empty content for 5/6 market reviews
     # (max_tokens=2048) and 5/6 stocks (max_tokens=8192) after ~2 minutes of
-    # generation each, while one region (tw) succeeded. Keys cover both the
-    # :free endpoint used by this project and the paid model id.
+    # generation each, while one region (tw) succeeded. Only the free
+    # endpoint used by this project is capped; the paid model id is not.
     "nemotron-3.5-lightning:free": {"reasoning_effort": "low"},
-    "nemotron-3.5-lightning": {"reasoning_effort": "low"},
 }
 
 # Custom model pricing for models not in LiteLLM's built-in price list.

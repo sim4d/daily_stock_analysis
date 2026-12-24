@@ -642,13 +642,12 @@ def test_thinking_extra_body_caps_nemotron_lightning_reasoning_effort() -> None:
     )
 
     assert get_thinking_extra_body("nemotron-3.5-lightning:free") == {"reasoning_effort": "low"}
-    assert get_thinking_extra_body("nemotron-3.5-lightning") == {"reasoning_effort": "low"}
     assert get_thinking_extra_body("Nemotron-3.5-Lightning:Free") == {"reasoning_effort": "low"}
-    # Other Nemotron models are not capped: only the lightning variant that
-    # this project runs is in the list (a "-suffix" variant of lightning still
-    # matches the bare key via the shared prefix rule, same as other models).
+    # Only the free endpoint is capped: the paid model id and other Nemotron
+    # models are not.
+    assert get_thinking_extra_body("nemotron-3.5-lightning") is None
     assert get_thinking_extra_body("nemotron-3.5-super:free") is None
-    assert get_thinking_extra_body("nemotron-3.5-lightning-pro:free") == {"reasoning_effort": "low"}
+    assert get_thinking_extra_body("nemotron-3.5-lightning-pro:free") is None
 
     # The OpenRouter deployment for the model used by the daily run gets the
     # cap merged into extra_body, preserving existing provider routing.
